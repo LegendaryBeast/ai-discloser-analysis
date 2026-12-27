@@ -1,0 +1,11 @@
+# Kobak et al. (2025), ten common words. Results text, arXiv 2406.07016v5: 'the following set of 10 words'
+across
+additionally
+comprehensive
+crucial
+enhancing
+exhibited
+insights
+notably
+particularly
+within

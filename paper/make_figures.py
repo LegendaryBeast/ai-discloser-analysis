@@ -44,12 +44,12 @@ def retention():
     fig, ax = plt.subplots(figsize=(COL_W, 1.9))
     h = 0.36
     ys = range(len(roles))
-    for off, vals, c, lab in ((-h / 2, anyp, S1, "Any position"), (h / 2, firstp, S2, "As first author")):
+    for off, vals, c, lab in ((-h / 2, anyp, "#6f6e69", "In any position"), (h / 2, firstp, "#b9b8b2", "As first author")):
         bars = ax.barh([y + off for y in ys], vals, height=h - 0.04, color=c, label=lab)
         for b, v in zip(bars, vals):
             ax.text(v + 1.5, b.get_y() + b.get_height() / 2, f"{v:.0f}%", va="center", color=INK, fontsize=7)
     ax.set_yticks(list(ys), labels); ax.invert_yaxis()
-    ax.set_xlim(0, 100); ax.set_xlabel("Authors publishing in both pre-LLM windows (%)")
+    ax.set_xlim(0, 100); ax.set_xlabel("Authors with papers in both 2014–16 and 2019–21 (%)", fontsize=6.8)
     ax.xaxis.grid(True, color=GRID, lw=0.6); ax.set_axisbelow(True)
     ax.legend(frameon=False, loc="lower center", bbox_to_anchor=(0.45, 1.0), ncol=2, fontsize=7)
     fig.tight_layout(); save(fig, "fig_retention")
@@ -89,227 +89,188 @@ S3 = "#7a7a7a"
 FULL_W = 7.1
 
 
+OLD, NEW, MID = "#6a4ce2", "#008a17", "#e0589a"  # word lists: original/2024, renewed/2026, 2025 (checked for colour blindness)
+P15 = json.load(open(os.path.join(EXP, "practical_results.json")))
+P15C = json.load(open(os.path.join(EXP, "practical_groupsize.json")))
+PERIODS = ["2024", "2025 H1", "2025 H2", "2026 Q1", "2026 Q2", "2026 Q3–Q4"]
+PLAB = ["2024", "2025\nJan–Jun", "2025\nJul–Dec", "2026\nJan–Mar", "2026\nApr–Jun", "2026\nfrom Jul"]
+
+
+def tidy(ax, axis="y"):
+    getattr(ax, f"{axis}axis").grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
+
+
+def ranges(ax, x, es, color, label, off=0.0, **kw):
+    """Estimates joined by a line, with their 95% intervals."""
+    b, lo, hi = (np.array([e[t] for e in es]) for t in ("b", "lo", "hi"))
+    ax.errorbar(np.asarray(x) + off, b, yerr=[b - lo, hi - b], color=color, marker="o", ms=4, lw=1.7, elinewidth=0.9,
+                capsize=0, label=label, **kw)
+    return b
+
+
 def marker_trend():
-    """Held-out population MWI by year, with the 2026 benchmark sample (marker_list/population_2026.json)."""
+    """Listed words per 1,000 words in random PubMed abstracts that were not used to build the list."""
     V = json.load(open(os.path.join(MARK, "validation.json")))["years"]
-    P26 = json.load(open(os.path.join(MARK, "population_2026.json")))
-    V = {**V, "2026": {"mwi": P26["mwi"], "mwi_no_top5": P26["mwi_no_top5"]}}
+    V = {**V, "2026": {"mwi": POP26["mwi"]}}
     years = sorted(int(y) for y in V)
-    fig, ax = plt.subplots(figsize=(COL_W, 1.95))
-    for key, c, lab in (("mwi", S1, "Full list"), ("mwi_no_top5", S2, "Top-5 markers removed")):
-        for seg in ([y for y in years if y <= 2022], [y for y in years if y >= 2024]):
-            ax.plot(seg, [V[str(y)][key] for y in seg], color=c, lw=2, marker="o", ms=4,
-                    label=lab if seg[0] == years[0] else None)
-        y_last = V[str(years[-1])][key]
-        ax.text(years[-1] + 0.15, y_last, f"{y_last:.2f}", va="center", fontsize=7, color=INK)
-    ax.axvspan(2022.5, 2023.5, color=GRID, alpha=0.6, lw=0)
-    ax.text(2023, ax.get_ylim()[1] * 0.97, "2023\nnot\nsampled", ha="center", va="top", fontsize=6, color=INK2)
-    ax.set_xticks(years); ax.set_xlim(years[0] - 0.4, years[-1] + 0.9); ax.set_ylim(bottom=0)
-    ax.set_ylabel("Marker words per 1,000 tokens"); ax.yaxis.grid(True, color=GRID, lw=0.6); ax.set_axisbelow(True)
-    ax.legend(frameon=False, loc="lower right", fontsize=7)
+    fig, ax = plt.subplots(figsize=(COL_W, 1.9))
+    for seg in ([y for y in years if y <= 2022], [y for y in years if y >= 2024]):
+        v = [V[str(y)]["mwi"] for y in seg]
+        ax.plot(seg, v, color=OLD, lw=1.8, marker="o", ms=4)
+        for y, t in zip(seg, v):
+            if y in (2019, 2022, 2024, 2025, 2026):
+                ax.text(y, t + 0.8, f"{t:.1f}", ha="center", fontsize=6.4, color=INK)
+    ax.axvspan(2022.5, 2023.5, color=GRID, alpha=0.5, lw=0)
+    ax.text(2023, 0.6, "2023 not\nsampled", ha="center", va="bottom", fontsize=6, color=INK2)
+    ax.set_xticks(years); ax.set_xlim(2018.6, 2026.5); ax.set_ylim(0, 16)
+    ax.set_ylabel("Listed words per 1,000 words", fontsize=6.8); tidy(ax)
     fig.tight_layout(); save(fig, "fig_marker_trend")
 
 
 def groups():
-    """Author-level mean MWI by wave and group, one panel per cohort (and the replication sample)."""
-    panels = [("pooled", "All pairs"), ("2024-25", "2024–25 index papers"), ("2026", "2026 index papers")]
-    reps = [(k, t) for k, t in (("replication", "Replication, 2024–25"), ("replication2026", "Replication, 2026"))
-            if k in R]
-    fig, axes = plt.subplots(1, len(panels) + len(reps), figsize=(FULL_W, 2.05), sharey=True)
+    """Listed words per 1,000 words in each period: disclosing and comparison authors, four groups of pairs."""
+    panels = [("2024-25", "Papers of 2024–25"), ("2026", "Papers of 2026")]
+    reps = [("replication", "New sample, 2024–25"), ("replication2026", "New sample, 2026")]
+    fig, axes = plt.subplots(1, 4, figsize=(FULL_W, 2.15), sharey=True)
     x = [0, 1, 2]
-    for ax, (key, title) in zip(axes, panels):
-        for g, c, lab in ((1, S2, "Disclosers"), (0, S1, "Non-disclosing controls")):
-            m = [R["mwi_means"][f"{key}|{g}|{w}"] for w in ("W1", "W2", "W3")]
-            ax.errorbar(x, [v["mean"] for v in m], yerr=[1.96 * v["se"] for v in m], color=c, marker="o", ms=3.5,
-                        lw=1.4, capsize=2, label=lab)
-        n = R["mwi_means"][f"{key}|1|W3"]["n"]
-        ax.set_title(f"{title}\n({n} pairs)", fontsize=7.5, color=INK)
-        ax.set_xticks(x, ["’14–16", "’19–21", "’24–26"])
-        ax.yaxis.grid(True, color=GRID, lw=0.6); ax.set_axisbelow(True)
-    for ax, (key, title) in zip(axes[len(panels):], reps):
-        m = R[key]["mwi_means"]
-        for g, c in ((1, S2), (0, S1)):
-            ax.plot(x, [m[f"{g}|{w}"] for w in ("W1", "W2", "W3")], color=c, marker="o", ms=3.5, lw=1.4)
-        ax.set_title(f"{title}\n({R[key]['n_pairs']} new pairs)", fontsize=7.5, color=INK)
-        ax.set_xticks(x, ["’14–16", "’19–21", "’24–26"])
-        ax.yaxis.grid(True, color=GRID, lw=0.6); ax.set_axisbelow(True)
-    for ax in axes:
-        ax.tick_params(axis="x", labelsize=6)
-    axes[0].set_ylabel("Marker-word index\n(per 1,000 tokens)")
+    for ax, (key, title) in zip(axes, panels + reps):
+        main = key in ("2024-25", "2026")
+        for g, c, lab in ((1, S2, "Disclosing authors"), (0, S1, "Comparison authors")):
+            m = [(R["mwi_means"] if main else P15C["group_means"])[f"{key}|{g}|{w}"] for w in ("W1", "W2", "W3")]
+            v, se = [e["mean"] for e in m], [1.96 * e["se"] for e in m]
+            ax.errorbar(x, v, yerr=se, color=c, marker="o", ms=4, lw=1.7, elinewidth=0.9, capsize=0, label=lab)
+            other = R["mwi_means"][f"{key}|{1 - g}|W3"]["mean"] if main else R[key]["mwi_means"][f"{1 - g}|W3"]
+            ax.text(2.13, v[2] + (0.55 if v[2] > other else -0.55), f"{v[2]:.1f}", va="center", fontsize=6.6, color=INK)
+        n = R["mwi_means"][f"{key}|1|W3"]["n"] if main else R[key]["n_pairs"]
+        ax.set_title(f"{title}\n({n} pairs)", fontsize=7.3, color=INK)
+        ax.set_xticks(x, ["2014–16", "2019–21", "2024–26"], fontsize=6.2); ax.set_xlim(-0.25, 2.65); tidy(ax)
+    axes[0].set_ylim(0, 24); axes[0].set_ylabel("Listed words\nper 1,000 words", fontsize=6.8)
     h, l = axes[0].get_legend_handles_labels()
-    fig.legend(h, l, frameon=False, fontsize=7, ncol=2, loc="lower center", bbox_to_anchor=(0.5, 0.0))
+    fig.legend(h, l, frameon=False, fontsize=7, ncol=2, loc="lower center", bbox_to_anchor=(0.5, -0.01))
     fig.tight_layout(rect=(0, 0.08, 1, 1)); save(fig, "fig_groups")
 
 
 def cohort_forest():
-    """Discloser excess beta3 (MWI, SD units) across cohorts, query types, sampling frames and the replication."""
-    rows = [("All pairs", R["main"]["pooled"]["mwi"]["d_w3"], R["main"]["pooled"]["mwi"]["n_pairs"], INK)]
-    rows.append(("2024–25 index papers", R["main"]["2024-25"]["mwi"]["d_w3"], R["main"]["2024-25"]["mwi"]["n_pairs"], S2))
-    rows.append(("2026 index papers", R["main"]["2026"]["mwi"]["d_w3"], R["main"]["2026"]["mwi"]["n_pairs"], S1))
-    lab = {"chatgpt_phrasing": "ChatGPT phrasing", "other_phrasings": "Other phrasings", "pilot": "Pilot frame",
-           "ncbi": "Main frame"}
+    """Gap on the original list by how the papers were found."""
+    M = R["main"]
+    rows = [("All pairs, 2024–25", M["2024-25"]["mwi"]["d_w3"], M["2024-25"]["mwi"]["n_pairs"], OLD),
+            ("All pairs, 2026", M["2026"]["mwi"]["d_w3"], M["2026"]["mwi"]["n_pairs"], SURF)]
+    lab = {"chatgpt_phrasing": "Found by ChatGPT wording", "other_phrasings": "Found by other wording", "pilot": "First search round",
+           "ncbi": "Second search round"}
     for src in ("by_query_cohort", "by_frame_cohort"):
         for k, v in R[src].items():
             a, c = k.split("|")
-            rows.append((f"  {lab[a]}, {c.replace('-', '–')}", v, v["n_pairs"], S2 if c == "2024-25" else S1))
-    if "replication" in R:
-        rows.append(("Replication, 2024–25 (new pairs)", R["replication"]["beta3"], R["replication"]["n_pairs"], S2))
-    if "replication2026" in R:
-        rows.append(("Replication, 2026 (new pairs)", R["replication2026"]["beta3"], R["replication2026"]["n_pairs"], S1))
-    if "all_samples" in R:
-        rows.append(("All samples, 2024–25", R["all_samples"]["2024-25"], R["all_samples"]["2024-25"]["n_pairs"], S2))
-        rows.append(("All samples, 2026", R["all_samples"]["2026"], R["all_samples"]["2026"]["n_pairs"], S1))
-    elif "replication" in R:
-        rows.append(("2024–25, main + replication", R["replication"]["combined_2024_25"],
-                     R["replication"]["combined_2024_25"]["n_pairs"], S2))
-    fig, ax = plt.subplots(figsize=(COL_W, 0.24 * len(rows) + 0.7))
+            rows.append((f"{lab[a]}, {c.replace('-', '–')}", v, v["n_pairs"], OLD if c == "2024-25" else SURF))
+    rows += [("New sample, 2024–25", R["replication"]["beta3"], R["replication"]["n_pairs"], OLD),
+             ("New sample, 2026", R["replication2026"]["beta3"], R["replication2026"]["n_pairs"], SURF)]
+    fig, ax = plt.subplots(figsize=(COL_W, 0.235 * len(rows) + 0.75))
     for i, (name, e, n, c) in enumerate(rows):
-        ax.plot([e["lo"], e["hi"]], [i, i], color=c, lw=1.4)
-        ax.plot(e["b"], i, "o", color=c, ms=4)
+        ax.plot([e["lo"], e["hi"]], [i, i], color=OLD, lw=1.4)
+        ax.plot(e["b"], i, "o", color=c, mec=OLD, mew=1.2, ms=4.4)
         ax.text(3.05, i, f"{n}", va="center", ha="right", fontsize=6.3, color=INK2)
     ax.axvline(0, color=INK2, lw=0.8)
-    ax.set_yticks(range(len(rows)), [r[0] for r in rows], fontsize=6.6)
-    ax.invert_yaxis()
-    ax.set_xlim(-1.3, 3.1)
-    ax.text(3.05, -1, "Pairs", ha="right", fontsize=6.3, color=INK2)
-    ax.set_xlabel("$\\hat\\beta_3$ on the MWI (SD, 95% CI)")
-    ax.xaxis.grid(True, color=GRID, lw=0.6); ax.set_axisbelow(True)
+    ax.set_yticks(range(len(rows)), [r[0] for r in rows], fontsize=6.4); ax.invert_yaxis()
+    ax.set_xlim(-1.3, 3.1); ax.text(3.05, -0.9, "Pairs", ha="right", fontsize=6.3, color=INK2)
+    ax.set_xlabel("Gap in SD (95% interval)", fontsize=6.8); tidy(ax, "x")
     fig.tight_layout(); save(fig, "fig_forest")
 
 
 def placebo():
+    """The original list against 1,000 random lists of equally common words."""
     d = np.load(os.path.join(EXP, "revision_placebo_draws.npy"))
     P = R["placebo_lexicons"]
     fig, axes = plt.subplots(1, 2, figsize=(FULL_W, 1.9))
     ax = axes[0]
-    ax.hist(d[:, 0], bins=40, color=S3, alpha=0.7)
-    ax.axvline(P["marker_change32"], color=S2, lw=1.6)
-    ax.axvline(P["content_change32"], color=S1, lw=1.2, ls="--")
-    ax.text(P["marker_change32"], ax.get_ylim()[1] * 0.9, " Marker lexicon", color=S2, fontsize=6.5)
-    ax.text(P["content_change32"], ax.get_ylim()[1] * 0.7, " Content words", color=S1, fontsize=6.5)
-    ax.set_xlabel("Within-author change, 2019–21 to 2024–26 (per 1,000 tokens)")
-    ax.set_ylabel("Random lexicons")
+    ax.hist(d[:, 0], bins=40, color="#a9a8a3")
+    ax.axvline(P["marker_change32"], color=OLD, lw=1.8); ax.axvline(P["content_change32"], color=INK2, lw=1.2)
+    top = ax.get_ylim()[1]
+    ax.text(P["marker_change32"] - 0.2, top * 0.92, "Original list", color=INK, fontsize=6.5, ha="right")
+    ax.text(P["content_change32"] + 0.25, top * 0.62, "Topic words", color=INK, fontsize=6.5)
+    ax.set_xlabel("Change from 2019–21 to 2024–26 (per 1,000 words)", fontsize=6.8); ax.set_ylabel("Number of random lists", fontsize=6.8)
     ax = axes[1]
-    ax.hist(d[:, 2], bins=40, color=S3, alpha=0.7)
+    ax.hist(d[:, 2], bins=40, color="#a9a8a3")
     obs = P["beta3_2024-25"]["obs"]
-    ax.axvline(obs, color=S2, lw=1.6)
-    ax.text(obs, ax.get_ylim()[1] * 0.9, " Marker lexicon", color=S2, fontsize=6.5, ha="right")
-    ax.set_xlabel("Discloser excess $\\hat\\beta_3$ in the 2024–25 cohort (SD units)")
+    ax.axvline(obs, color=OLD, lw=1.8); ax.text(obs - 0.03, ax.get_ylim()[1] * 0.92, "Original list", color=INK, fontsize=6.5, ha="right")
+    ax.set_xticks([-0.5, 0, 0.5, 1, 1.5])
+    ax.set_xlabel("Gap for papers of 2024–25 (SD)", fontsize=6.8)
     for a in axes:
-        a.yaxis.grid(True, color=GRID, lw=0.6); a.set_axisbelow(True)
+        tidy(a)
     fig.tight_layout(); save(fig, "fig_placebo")
 
 
 def words():
+    """The 15 listed words with the largest gap in 2024-25, and the same words in 2026."""
     W = pd.read_csv(os.path.join(EXP, "revision_word_shifts.csv"))
     top = W.sort_values("c2425_did", ascending=False).head(15)
     fig, ax = plt.subplots(figsize=(COL_W, 2.9))
     y = np.arange(len(top))
-    ax.barh(y - 0.2, top["c2425_did"], height=0.38, color=S2, label="2024–25 cohort")
-    ax.barh(y + 0.2, top["c2026_did"], height=0.38, color=S1, label="2026 cohort")
-    ax.set_yticks(y, top["word"], fontsize=7); ax.invert_yaxis()
-    ax.axvline(0, color=INK2, lw=0.8)
-    ax.set_xlabel("Discloser minus control within-author change\n(occurrences per 1,000 tokens)")
-    ax.xaxis.grid(True, color=GRID, lw=0.6); ax.set_axisbelow(True)
-    ax.legend(frameon=False, loc="lower right", fontsize=7)
+    ax.barh(y - 0.2, top["c2425_did"], height=0.34, color=OLD, label="Papers of 2024–25")
+    ax.barh(y + 0.2, top["c2026_did"], height=0.34, color="#beb2f3", label="Papers of 2026")
+    ax.set_yticks(y, top["word"], fontsize=7); ax.invert_yaxis(); ax.axvline(0, color=INK2, lw=0.8)
+    ax.set_xlabel("Extra rise among disclosing authors\n(uses per 1,000 words)", fontsize=6.8); tidy(ax, "x")
+    ax.legend(frameon=False, loc="lower right", fontsize=6.8)
     fig.tight_layout(); save(fig, "fig_words")
 
 
-def refresh():
-    """Version-1 lexicon vs. the 2025-26 rising-word lexicon, by cohort and sample."""
-    if "lexicon_refresh" not in R:
-        return
-    LR = R["lexicon_refresh"]
-    rows = [("Main, 2024–25", R["main"]["2024-25"]["mwi"]["d_w3"], LR["main"]["rising_2026"]["2024-25"])]
-    if "replication" in LR:
-        rows.append(("Replication, 2024–25", R["replication"]["beta3"], LR["replication"]["rising_2026"]["pooled"]))
-    rows.append(("Main, 2026", R["main"]["2026"]["mwi"]["d_w3"], LR["main"]["rising_2026"]["2026"]))
-    if "replication2026" in LR:
-        rows.append(("Replication, 2026", R["replication2026"]["beta3"], LR["replication2026"]["rising_2026"]["pooled"]))
-    fig, ax = plt.subplots(figsize=(COL_W, 2.1))
-    for i, (name, v1, r26) in enumerate(rows):
-        for off, e, c, lab in ((-0.14, v1, S2, "Version-1 lexicon (2024–25 excess words)"),
-                               (0.14, r26, S1, "Words rising 2025–26")):
-            ax.plot([e["lo"], e["hi"]], [i + off, i + off], color=c, lw=1.4)
-            ax.plot(e["b"], i + off, "o", color=c, ms=4, label=lab if i == 0 else None)
-    ax.axvline(0, color=INK2, lw=0.8)
-    ax.set_yticks(range(len(rows)), [r[0] for r in rows], fontsize=7); ax.invert_yaxis()
-    ax.set_xlabel("Discloser excess $\\hat\\beta_3$ (SD, 95% CI)")
-    ax.xaxis.grid(True, color=GRID, lw=0.6); ax.set_axisbelow(True)
-    ax.legend(frameon=False, fontsize=6.3, loc="lower center", bbox_to_anchor=(0.4, 1.0), ncol=1)
-    fig.tight_layout(); save(fig, "fig_refresh")
-
-
 def methodology():
-    """Overview figure, kept deliberately simple: three data steps (A), the three-wave comparison (B), three findings (C)."""
+    """How the study works, in three steps, with a worked example for papers of 2024-25."""
     from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
-    F = R["flow"]
     PALE1, PALE2, PALEG = "#e8f0fb", "#fdeee6", "#f3f2ee"
-    fig = plt.figure(figsize=(FULL_W, 3.5))
-    ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, 100); ax.set_ylim(0, 50); ax.axis("off")
+    fig = plt.figure(figsize=(FULL_W, 3.75))
+    ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, 100); ax.set_ylim(0, 54); ax.axis("off")
 
-    def box(x, y, w, h, title, body, face=PALEG, edge=GRID):
+    def box(x, y, w, h, lines, face, edge, size=6.9):
         ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.2,rounding_size=0.8", fc=face, ec=edge, lw=0.9))
-        ax.text(x + w / 2, y + h * 0.66, title, ha="center", va="center", fontsize=7.4, weight="bold", color=INK)
-        ax.text(x + w / 2, y + h * 0.30, body, ha="center", va="center", fontsize=6.6, color=INK2)
+        ax.text(x + w / 2, y + h / 2, lines, ha="center", va="center", fontsize=size, color=INK, linespacing=1.35)
 
-    def arrow(x0, y0, x1, y1):
-        ax.add_patch(FancyArrowPatch((x0, y0), (x1, y1), arrowstyle="-|>", mutation_scale=9, color=INK2, lw=0.9))
+    def step(y, t):
+        ax.text(1, y, t, fontsize=8, weight="bold", color=INK, va="center")
 
-    def band(y, label):
-        ax.text(1, y, label, fontsize=8, weight="bold", color=INK, va="center")
+    step(51.8, "Step 1.  Pair two papers from the same journal, published at about the same time")
+    box(8, 40.6, 36, 7.6, "Disclosing author\nThe paper says AI helped with the writing", PALE2, S2)
+    box(56, 40.6, 36, 7.6, "Comparison author\nThe paper contains no such statement", PALE1, S1)
+    ax.add_patch(FancyArrowPatch((44.8, 44.4), (55.2, 44.4), arrowstyle="<|-|>", mutation_scale=9, color=INK2, lw=0.9))
+    ax.text(50, 46.2, "matched", ha="center", fontsize=6.4, color=INK2)
 
-    # A: three steps
-    band(47.6, "A   Data")
-    w = 29
-    for i, (title, body, face, edge) in enumerate((
-            ("Marker words", "187 LLM-style words, frozen", PALEG, INK2),
-            ("Disclosers", "papers disclosing AI use, verified", PALE2, S2),
-            ("Matched controls", f"same journal, no disclosure ({F['analysis_pairs']} pairs)", PALE1, S1))):
-        x = 2 + i * (w + 4.5)
-        box(x, 36.5, w, 8.6, title, body, face, edge)
-        if i == 2:
-            arrow(x - 4.0, 40.8, x - 0.5, 40.8)
+    step(36.8, "Step 2.  Follow both authors back to abstracts they wrote before ChatGPT")
+    cols = [(14, 23, "2014–16", "Were the two groups already\ndrifting apart?"), (42, 23, "2019–21", "Starting point"),
+            (73, 23, "2024–26", "The paired papers")]
+    for x, w, yr, note in cols:
+        box(x, 26.2, w, 7.6, f"{yr}\n{note}", PALEG, GRID, 6.6)
+    ax.plot([69] * 2, [25.4, 34.4], color=INK2, lw=0.9, ls=(0, (2, 2)))
+    ax.text(69, 24.0, "ChatGPT\n(Nov 2022)", ha="center", va="top", fontsize=6.0, color=INK2, linespacing=1.2)
+    for x0, x1 in ((37.6, 41.4), (65.6, 72.4)):
+        ax.add_patch(FancyArrowPatch((x0, 30), (x1, 30), arrowstyle="-|>", mutation_scale=8, color=INK2, lw=0.8))
 
-    # B: three waves per author
-    band(31.6, "B   Same author, three waves")
-    X = lambda yr: 14 + (yr - 2014) * (74 - 14) / 12
-    for a, lab in ((2014, "2014–16\nbefore LLMs"), (2019, "2019–21\nreference"), (2024, "2024–26\nindex paper")):
-        ax.add_patch(FancyBboxPatch((X(a), 15.5), X(a + 2.99) - X(a), 12.5, boxstyle="round,pad=0.2,rounding_size=0.6",
-                                    fc=PALEG, ec=GRID, lw=0.8))
-        ax.text(X(a + 1.5), 25.6, lab, ha="center", va="center", fontsize=6.6, color=INK, linespacing=1.15)
-    ax.plot([X(2022.9)] * 2, [15, 29], color=INK2, lw=0.8, ls=(0, (2, 2)))
-    ax.text(X(2022.9), 29.9, "ChatGPT", ha="center", fontsize=6.2, color=INK2)
-    for y, c, lab in ((20.6, S2, "Discloser"), (17.4, S1, "Control")):
-        ax.text(11.5, y, lab, fontsize=6.8, color=c, weight="bold", va="center", ha="right")
-        ax.plot([X(2014.1), X(2026.9)], [y, y], color=c, lw=0.6, alpha=0.35)
-        for yr, k in ((2014.6, 4), (2019.6, 4), (2025.5, 1)):
-            for j in range(k):
-                ax.plot(X(yr) + j * 1.6, y, "o", color=c, ms=3)
-    ax.text(89.5, 21.5, "Compare the\nchange in style:\ndiscloser − control", ha="center", va="center", fontsize=6.6,
-            color=INK, linespacing=1.25)
-
-    # C: three findings
-    band(11.0, "C   Findings")
-    for i, (title, body) in enumerate((("Marker words", "gap in 2024–25, none in 2026"),
-                                       ("New samples", "same result, tested as planned"),
-                                       ("Other style measures", "gap in both periods"))):
-        box(2 + i * (w + 4.5), 0.8, w, 7.6, title, body)
+    step(19.2, "Step 3.  Compare how much the listed words rose  (example: papers of 2024–25)")
+    m = lambda g, w: R["mwi_means"][f"2024-25|{g}|{w}"]["mean"]
+    y0 = {1: 12.9, 0: 7.6}
+    for g, c, lab in ((1, S2, "Disclosing"), (0, S1, "Comparison")):
+        ax.text(13, y0[g], lab, ha="right", va="center", fontsize=6.9, color=INK)
+        sx = lambda v: 15 + v * 1.62
+        ax.plot([sx(m(g, "W2")), sx(m(g, "W3"))], [y0[g]] * 2, color=c, lw=2.2, solid_capstyle="butt")
+        ax.plot(sx(m(g, "W2")), y0[g], "o", color=SURF, mec=c, mew=1.3, ms=5); ax.plot(sx(m(g, "W3")), y0[g], "o", color=c, ms=5)
+        ax.text(sx(m(g, "W2")), y0[g] + 1.7, f"{m(g, 'W2'):.1f}", ha="center", fontsize=6.4, color=INK)
+        ax.text(sx(m(g, "W3")), y0[g] + 1.7, f"{m(g, 'W3'):.1f}", ha="center", fontsize=6.4, color=INK)
+    ax.text(15, 3.4, "Listed words per 1,000 words, 2019–21 (open circle) to 2024–25 (filled circle)", fontsize=6.2, color=INK2, va="center")
+    up1, up0 = round(m(1, "W3"), 1) - round(m(1, "W2"), 1), round(m(0, "W3"), 1) - round(m(0, "W2"), 1)
+    box(60, 5.4, 36, 11.2, f"Disclosing authors: +{up1:.1f}\nComparison authors: +{up0:.1f}\nGap = {up1:.1f} − {up0:.1f} = "
+        f"{up1 - up0:.1f}\n(listed words per 1,000 words)", SURF, INK2, 7.0)
     save(fig, "fig_method")
 
 
 def descriptor():
-    """Data descriptor in a compact 2 x 3 grid: flow, years, search phrasing, baseline size, tools, purposes."""
+    """The data at a glance: selection steps, years, wording searched for, earlier abstracts, AI tools, purposes."""
     import sys
     sys.path.insert(0, EXP)
     from coding import code
-    S3 = "#1baf7a"
+    G1, G2, G3 = "#5f5e5a", "#9b9a94", "#d2d1cb"  # neutral greys: orange and blue are kept for the two author groups
     P = pd.read_csv(os.path.join(EXP, "revision_pairs.csv"), index_col=0)
     P = P[~P.fp & ~P.dup_ctrl & ~P.ctrl_discloses]
     D = json.load(open(os.path.join(EXP, "disclosers.json")))["papers"]
     main_disc = [D[i]["disclosure"] for i in P["paper_index"]]
     reps = []
-    for suf, off, tag in (("", 10000, "Repl. 2024–25"), ("2026", 20000, "Repl. 2026")):
+    for suf, off, tag in (("", 10000, "New, 2024–25"), ("2026", 20000, "New, 2026")):
         f = os.path.join(EXP, f"replication{suf}_units.json")
         mf = os.path.join(EXP, f"revision_replication{suf}_metrics.csv")
         if os.path.exists(f) and os.path.exists(mf):
@@ -341,10 +302,10 @@ def descriptor():
 
     # (a) sample flow
     cf, F = R["collection_flow"], R["flow"]
-    steps = [("Candidates", cf["pool"]), ("Screened", cf["screened"]), ("Disclosure found", cf["detected"]),
-             ("Eligible authors", cf["eligible"]), ("Matched pairs", cf["matched"]), ("Analysed pairs", F["analysis_pairs"])]
-    hbars(axs[0, 0], [s for s, _ in steps], [v for _, v in steps], S1, lambda v: f"{v:,}", cf["pool"] * 1.3)
-    axs[0, 0].set_xticks([]); style(axs[0, 0], "(a) Sample flow")
+    steps = [("Papers found", cf["pool"]), ("Full texts checked", cf["screened"]), ("AI statement found", cf["detected"]),
+             ("Old abstracts exist", cf["eligible"]), ("Partner found", cf["matched"]), ("Pairs analysed", F["analysis_pairs"])]
+    hbars(axs[0, 0], [s for s, _ in steps], [v for _, v in steps], G2, lambda v: f"{v:,}", cf["pool"] * 1.3)
+    axs[0, 0].set_xticks([]); style(axs[0, 0], "(a) Main sample, step by step")
 
     # (b) pairs by year
     ax = axs[0, 1]
@@ -352,53 +313,54 @@ def descriptor():
     mv = np.array([(P["year"] == y).sum() for y in yrs])
     rv = np.array([(Rp["year"] == y).sum() if len(Rp) else 0 for y in yrs])
     x = np.arange(3)
-    ax.bar(x, mv, width=0.62, color=S1, label="Main")
-    ax.bar(x, rv, width=0.62, bottom=mv + 4, color=S3, label="Replication")
+    ax.bar(x, mv, width=0.62, color=G1, label="Main sample")
+    ax.bar(x, rv, width=0.62, bottom=mv + 4, color=G3, label="New samples")
     for i in range(3):
         ax.text(i, mv[i] + rv[i] + 14, f"{mv[i] + rv[i]}", ha="center", fontsize=FS, color=INK)
     ax.set_xticks(x, [str(y) for y in yrs]); ax.set_ylim(0, (mv + rv).max() * 1.22)
     ax.legend(frameon=False, fontsize=FS, loc="upper left", handlelength=1, borderaxespad=0.2)
-    style(ax, "(b) Pairs by year", "y")
+    style(ax, "(b) Pairs by year of the paper", "y")
 
     # (c) search phrasing
     ax = axs[0, 2]
-    Q = [("chatgpt_language", "ChatGPT", S1), ("elsevier_template", "Elsevier", S2), ("genai_generic", "Gen. AI", S3)]
+    Q = [("chatgpt_language", "ChatGPT", G1), ("elsevier_template", "Elsevier sentence", G2), ("genai_generic", "Generative AI", G3)]
     rows = [("Main 2024–25", P[P.cohort == "2024-25"]["query"]), ("Main 2026", P[P.cohort == "2026"]["query"])]
     if len(Rp):
-        rows += [(t, Rp[Rp.tag == t]["query"]) for t in ("Repl. 2024–25", "Repl. 2026")]
+        rows += [(t, Rp[Rp.tag == t]["query"]) for t in ("New, 2024–25", "New, 2026")]
     for i, (_, qs) in enumerate(rows):
         left = 0
         for key, name, c in Q:
             sh = 100 * (qs == key).mean()
             ax.barh(i, sh, left=left, color=c, height=0.66, edgecolor=SURF, lw=0.8, label=name if i == 0 else None)
             if sh >= 14:
-                ax.text(left + sh / 2, i, f"{sh:.0f}", ha="center", va="center", fontsize=FS - 0.3, color="white")
+                ax.text(left + sh / 2, i, f"{sh:.0f}", ha="center", va="center", fontsize=FS - 0.3, color=INK if c == G3 else "white")
             left += sh
     ax.set_yticks(range(len(rows)), [r for r, _ in rows]); ax.invert_yaxis(); ax.set_xlim(0, 100)
     ax.set_xticks([0, 50, 100]); ax.tick_params(axis="y", length=0)
-    ax.legend(frameon=False, fontsize=FS - 0.3, ncol=3, loc="upper left", bbox_to_anchor=(-0.02, -0.1),
+    ax.legend(frameon=False, fontsize=FS - 0.6, ncol=3, loc="upper left", bbox_to_anchor=(-0.3, -0.1),
               handlelength=0.9, columnspacing=0.7, borderaxespad=0)
-    style(ax, "(c) Search phrasing (%)")
+    style(ax, "(c) Wording searched for (%)")
 
     # (d) baseline abstracts per author
     ax = axs[1, 0]
     n = M[M.wave != "W3"].groupby(["group", "author"]).size()
     bins = np.arange(0, 104, 5)
-    for g, c, name in ((1, S2, "Disclosers"), (0, S1, "Controls")):
+    for g, c, name in ((1, S2, "Disclosing"), (0, S1, "Comparison")):
         ax.hist(n.xs(g).clip(upper=100), bins=bins, histtype="step", lw=1.3, color=c,
                 label=f"{name}, median {int(np.median(n.xs(g)))}")
     ax.set_xticks([0, 25, 50, 75, 100], ["0", "25", "50", "75", "100+"])
+    ax.set_ylim(0, 104)
     ax.legend(frameon=False, fontsize=FS, loc="upper right", handlelength=1.2, borderaxespad=0.2)
-    style(ax, "(d) Pre-LLM abstracts per author", "y")
+    style(ax, "(d) Older abstracts per author", "y"); ax.set_ylabel("Authors", fontsize=FS)
 
     # (e) tools, (f) purposes
     allc = [code(t) for t in main_disc + (list(Rp["disclosure"]) if len(Rp) else [])]
     tools = Counter(t for c in allc for t in c["tools"]).most_common(6)
     purp = Counter(p for c in allc for p in c["purposes"]).most_common(4)
-    names = {"polishing": "Polishing", "grammar": "Grammar", "drafting/structuring": "Drafting",
+    names = {"polishing": "Style, clarity", "grammar": "Grammar", "drafting/structuring": "Drafting",
              "translation": "Translation", "Unspecified": "Not named"}
-    for ax, items, title in ((axs[1, 1], tools, f"(e) Tools named (% of {len(allc)})"),
-                             (axs[1, 2], purp, "(f) Purpose disclosed (%)")):
+    for ax, items, title in ((axs[1, 1], tools, "(e) AI tool named (%)"),
+                             (axs[1, 2], purp, "(f) What AI was used for (%)")):
         hbars(ax, [names.get(k, k) for k, _ in items], [100 * v / len(allc) for _, v in items], S2,
               lambda v: f"{v:.0f}", 115)
         ax.set_xticks([0, 50, 100]); style(ax, title)
@@ -406,63 +368,101 @@ def descriptor():
 
 
 def decay():
-    """Central figure: discloser excess by period of the index paper for the frozen lexicon, the 2025-26 rising-word
-    lexicon and lexical diversity, with the fitted linear trend of the frozen lexicon (experiment/impact_results.json).
-    Periods are evenly spaced; the trend is evaluated at each period's midpoint."""
-    f = os.path.join(EXP, "impact_results.json")
-    if not os.path.exists(f):
-        return
-    I = json.load(open(f))
-    per = I["decay"]["periods"]
-    names = list(per)
-    mids = {"2024": 2024.5, "2025 H1": 2025.25, "2025 H2": 2025.75, "2026 Q1": 2026.125, "2026 Q2": 2026.375,
-            "2026 Q3–Q4": 2026.75}
-    x = np.arange(len(names))
-    S3 = "#1baf7a"
-    fig, ax = plt.subplots(figsize=(COL_W, 2.45))
+    """The gap by publication period: original list, renewed list, and vocabulary variety, which needs no list."""
+    I = json.load(open(os.path.join(EXP, "impact_results.json")))["decay"]["periods"]
+    G = P15["gaps"]
+    fig, ax = plt.subplots(figsize=(COL_W, 2.55))
+    x = np.arange(6)
     ax.axhline(0, color=INK2, lw=0.8)
-    L = I["decay"]["mwi_line"]
-    fitted = [L["excess_jan2024"] + L["slope_per_year"] * (mids[n] - 2024.0) for n in names]
-    ax.plot(x, fitted, color=S2, lw=0.9, ls=(0, (3, 2)), alpha=0.85, label="Linear trend, frozen lexicon")
-    for key, lab, c, off in (("mwi", "Frozen 2024–25 lexicon", S2, -0.08), ("rising", "Words rising 2025–26", S3, 0.0),
-                             ("mtld", "Lexical diversity (no lexicon)", S1, 0.08)):
-        b = np.array([per[n][key]["b"] for n in names]); lo = np.array([per[n][key]["lo"] for n in names])
-        hi = np.array([per[n][key]["hi"] for n in names])
-        ax.errorbar(x + off, b, yerr=[b - lo, hi - b], color=c, marker="o", ms=3.6, lw=1.6, capsize=0, elinewidth=1,
-                    label=lab)
-    ax.set_xticks(x, [f"{n.replace(' ', chr(10))}" + f"{chr(10)}n={per[n]['n_pairs']}" for n in names], fontsize=6.1)
-    ax.set_ylim(-1.0, 3.0)
-    ax.set_ylabel("Discloser excess $\\hat\\beta_3$ (SD)", fontsize=6.8)
-    ax.yaxis.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
-    ax.legend(frameon=False, fontsize=5.9, loc="upper right", handlelength=1.6, borderaxespad=0.1)
+    ranges(ax, x, [I[n]["mtld"] for n in PERIODS], "#8c8b86", "Vocabulary variety (needs no list)", 0.09)
+    ranges(ax, x, [G["original"]["sd"][n] for n in PERIODS], OLD, "Original list (2024–25 words)", -0.09)
+    ranges(ax, x, [G["renewed"]["sd"][n] for n in PERIODS], NEW, "Renewed list (2025–26 words)", 0.0)
+    ax.set_xticks(x, [f"{l}\nn={I[n]['n_pairs']}" for l, n in zip(PLAB, PERIODS)], fontsize=5.8)
+    ax.set_ylim(-1.0, 3.7); ax.set_ylabel("Gap between the groups (SD)", fontsize=6.8); tidy(ax)
+    h, l = ax.get_legend_handles_labels(); o = [1, 2, 0]
+    ax.legend([h[i] for i in o], [l[i] for i in o], frameon=False, fontsize=6.0, loc="upper right", handlelength=1.6, borderaxespad=0.1)
     fig.tight_layout(); save(fig, "fig_decay")
 
+
+def shelf():
+    """(a) Lists built from the words of one year, tested on papers of six periods. (b) Renewing against never renewing."""
+    G, RT = P15["gaps"], P15["routine"]
+    fig, axes = plt.subplots(1, 2, figsize=(FULL_W, 2.6), gridspec_kw={"width_ratios": [1.45, 1]}, sharey=True)
+    ax = axes[0]; x = np.arange(6); ax.axhline(0, color=INK2, lw=0.8)
+    ends = {}
+    for v, c, lab, off in (("V2024", OLD, "2024 list", -0.09), ("V2025", MID, "2025 list", 0.0), ("V2026a", NEW, "Early-2026 list", 0.09)):
+        ends[v] = ranges(ax, x, [G[v]["sd"][n] for n in PERIODS], c, f"{lab}", off)[-1]
+    for v, lab, dy in (("V2024", "2024 list", 0), ("V2025", "2025 list", 0.13), ("V2026a", "Early-2026 list", -0.13)):
+        ax.text(5.25, ends[v] + dy, lab, fontsize=6.5, va="center", color=INK)
+    ax.set_xticks(x, PLAB, fontsize=6.0); ax.set_xlim(-0.35, 6.55); ax.set_ylim(-0.75, 2.4)
+    ax.set_ylabel("Gap between the groups (SD)", fontsize=6.8); ax.set_xlabel("When the tested papers were published", fontsize=6.8)
+    ax.set_title("(a) Each list holds the new AI words of one year", loc="left", fontsize=7.4, color=INK, weight="bold"); tidy(ax)
+    ax = axes[1]; x = np.arange(3); ax.axhline(0, color=INK2, lw=0.8)
+    seg = ["2025", "Jan-11 May 2026", "after 11 May 2026"]
+    for k, c, lab, off in (("renewed on schedule", NEW, "List renewed on schedule", 0.06), ("never renewed", OLD, "2024 list, never renewed", -0.06)):
+        b = ranges(ax, x, [RT[k][s] for s in seg], c, lab, off)
+        for i in (1, 2):
+            ax.text(i + off + 0.09 * np.sign(off), b[i] + (0.12 if off > 0 else -0.1), f"{b[i]:.2f}".replace("-", "−"), fontsize=6.4,
+                    color=INK, va="center", ha="left" if off > 0 else "right")
+    ax.set_xticks(x, [f"{l}\nn={RT['never renewed'][s]['n_pairs']}" for l, s in zip(["2025", "Jan to\n11 May 2026", "After\n11 May 2026"], seg)], fontsize=6.0)
+    ax.set_xlim(-0.45, 2.5); ax.set_xlabel("When the tested papers were published", fontsize=6.8)
+    ax.set_title("(b) Renewing the list keeps it working", loc="left", fontsize=7.4, color=INK, weight="bold"); tidy(ax)
+    ax.legend(frameon=False, fontsize=6.3, loc="upper right", handlelength=1.6, borderaxespad=0.1)
+    fig.tight_layout(); save(fig, "fig_shelf")
+
+
+def screen():
+    """What a list can do with one paper and with many papers."""
+    S, G = P15["screening"], P15C["share_right"]
+    rows = [("Original list,\npapers of 2024–25", S["original list, cut-off set on 2024-25 | 2024-25 | 10%"]),
+            ("Original list,\npapers of 2026", S["original list, cut-off set on 2024-25 | 2026 | 10%"]),
+            ("Renewed list,\npapers of 2026", S["renewed list, cut-off set on 2026 | 2026 | 10%"])]
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(FULL_W, 2.5), gridspec_kw={"width_ratios": [1.1, 1]}); x = np.arange(3)
+    for g, c, lab, off in (("disclosing", S2, "Papers that disclose AI help", -0.19), ("comparison", S1, "Papers with no disclosure", 0.19)):
+        v = np.array([r[f"flagged_{g}"] for _, r in rows]); ci = np.array([r[f"ci_{g}"] for _, r in rows])
+        ax.bar(x + off, v, width=0.34, color=c, label=lab)
+        ax.errorbar(x + off, v, yerr=[v - np.minimum(ci[:, 0], v), np.maximum(ci[:, 1], v) - v], fmt="none", ecolor=INK2, elinewidth=0.9)
+        for i, t in enumerate(v):
+            ax.text(i + off, max(ci[i, 1], t) + 1.2, f"{t:.0f}%", ha="center", fontsize=6.8, color=INK)
+    ax.set_xticks(x, [l for l, _ in rows], fontsize=6.4); ax.set_ylim(0, 62); ax.set_ylabel("Papers flagged (%)", fontsize=6.8); tidy(ax)
+    ax.legend(frameon=False, fontsize=6.4, loc="upper right", borderaxespad=0.1)
+    ax.set_title("(a) One paper: most AI help is missed", fontsize=7.3, loc="left", fontweight="bold", color=INK)
+    n = P15C["sizes"]; k = np.arange(len(n))
+    for key, c, lab in (("renewed|2026", NEW, "Renewed list, papers of 2026"), ("original|2024-25", OLD, "Original list, papers of 2024–25")):
+        bx.plot(k, [100 * G[key][str(t)] for t in n], color=c, lw=1.7, marker="o", ms=4, label=lab)
+    bx.plot(k, [100 * G["original|2026"][str(t)] for t in n], color=OLD, ls=(0, (3, 2)), lw=1.7, marker="o", ms=4, mfc=SURF)
+    bx.text(k[-1], 52.5, "Original list, papers of 2026: a coin toss", ha="right", fontsize=6.4, color=INK)
+    bx.set_xticks(k, [str(t) for t in n], fontsize=6.4); bx.set_ylim(40, 104); tidy(bx)
+    bx.set_xlabel("Papers in each group", fontsize=6.8); bx.set_ylabel("Comparisons that point\nthe right way (%)", fontsize=6.8)
+    bx.legend(frameon=False, fontsize=6.4, loc="center right", bbox_to_anchor=(1.0, 0.45), borderaxespad=0.1)
+    bx.set_title("(b) Many papers: a current list works", fontsize=7.3, loc="left", fontweight="bold", color=INK)
+    fig.tight_layout(w_pad=2.0); save(fig, "fig_screen")
+
+
 def prevalence():
-    """Study 2, forward test: excess share of held-out PubMed abstracts containing >=1 rare marker word, for the frozen
-    lexicon and for words selected on their rise from 2025 to Jan-May 2026; May-Sep 2026 played no part in selection."""
-    f = os.path.join(EXP, "extensions_results.json")
-    if not os.path.exists(f):
-        return
-    S = json.load(open(f))["study2_forward"]
+    """Excess share of random PubMed abstracts with at least one rare listed word: an old list and newly rising words."""
+    S = json.load(open(os.path.join(EXP, "extensions_results.json")))["study2_forward"]
     yrs, labs = ["2024", "2025", "2026a", "2026b"], ["2024", "2025", "2026\nJan–May", "2026\nMay–Sep"]
-    S3 = "#1baf7a"
-    fig, ax = plt.subplots(figsize=(COL_W, 2.1))
+    fig, ax = plt.subplots(figsize=(COL_W, 2.15))
     ax.axvspan(2.5, 3.45, color=GRID, alpha=0.5, lw=0)
-    ax.text(3.0, 11.0, "not used to\nselect words", fontsize=5.6, color=INK, ha="center", va="center")
-    for k, lab, c in (("frozen", "Frozen 2024–25 lexicon", S2), ("forward", "Words rising 2025 to early 2026", S3)):
+    ax.text(2.98, 10.6, "later than all\ndata used to\npick the words", fontsize=5.7, color=INK, ha="center", va="center")
+    for k, lab, c, dy in (("frozen", "Original list", OLD, 1.5), ("forward", "Words that rose from 2025 to early 2026", NEW, -1.5)):
         e = [S[k]["excess"][y] for y in yrs]
-        v = [100 * x["excess"] for x in e]
-        ax.errorbar(range(4), v, yerr=[[100 * (x["excess"] - x["lo"]) for x in e], [100 * (x["hi"] - x["excess"]) for x in e]],
-                    color=c, marker="o", ms=4, lw=1.8, capsize=0, label=lab)
+        v = [100 * z["excess"] for z in e]
+        ax.errorbar(range(4), v, yerr=[[100 * (z["excess"] - z["lo"]) for z in e], [100 * (z["hi"] - z["excess"]) for z in e]],
+                    color=c, marker="o", ms=4, lw=1.7, elinewidth=0.9, capsize=0, label=lab)
         for i, val in enumerate(v):
-            ax.text(i + 0.09, val, f"{val:.1f}", fontsize=6.2, color=INK, va="center")
-    ax.set_xticks(range(4), labs, fontsize=6.3); ax.set_xlim(-0.3, 3.45)
-    ax.set_ylabel("Excess share of abstracts (%)", fontsize=6.8)
-    ax.yaxis.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
-    ax.legend(frameon=False, fontsize=6.0, loc="lower right", bbox_to_anchor=(0.8, 0.0))
+            ax.text(i + (0.16 if dy < 0 and i < 3 else -0.03), val + (dy if i < 3 else -dy), f"{val:.0f}%", fontsize=6.4, color=INK, va="center", ha="center")
+    ax.set_xticks(range(4), labs, fontsize=6.3); ax.set_xlim(-0.35, 3.45); ax.set_ylim(-1.5, 41)
+    ax.set_ylabel("Extra abstracts with a\nlisted word (%)", fontsize=6.8); tidy(ax)
+    ax.legend(frameon=False, fontsize=6.2, loc="upper left", borderaxespad=0.1)
     fig.tight_layout(); save(fig, "fig_prevalence")
 
 
+MAKERS = [retention, marker_trend, groups, cohort_forest, placebo, words, methodology, descriptor, decay, shelf, screen, prevalence]
+
 if __name__ == "__main__":
-    retention(); fulltext(); marker_trend()
-    groups(); cohort_forest(); placebo(); words(); refresh(); methodology(); descriptor(); decay(); prevalence()
+    import sys
+    for f in MAKERS:
+        if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]:
+            f()

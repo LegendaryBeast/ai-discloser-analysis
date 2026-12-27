@@ -16,7 +16,7 @@ def norm(s):
     return " ".join(re.sub(r"[^a-z ]", " ", (s or "").lower()).split())
 
 
-EXCL_FILE = "pilot_author_pmids.txt"  # PMIDs matched by the name/ORCID rule below; used when present (public release)
+EXCL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pilot_author_pmids.txt")  # PMIDs matched by the name/ORCID rule below; used when present (public release)
 
 
 def load_exclusions():

@@ -1,0 +1,25 @@
+# Gray (2024), 12 adjectives and 12 adverbs. Table on p. 3, arXiv 2403.16887v1; the first 12 of each Liang et al. list
+commendable
+innovative
+meticulous
+intricate
+notable
+versatile
+noteworthy
+invaluable
+pivotal
+potent
+fresh
+ingenious
+meticulously
+reportedly
+lucidly
+innovatively
+aptly
+methodically
+excellently
+compellingly
+impressively
+undoubtedly
+scholarly
+strategically

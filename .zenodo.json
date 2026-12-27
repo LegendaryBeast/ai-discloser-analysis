@@ -1,7 +1,7 @@
 {
- "title": "Replication data and code: AI-use disclosure and within-author writing style in biomedical abstracts, 2014-2026",
+ "title": "Programs, word lists and data for checking lists of AI words in biomedical abstracts, 2014-2026",
  "upload_type": "dataset",
- "version": "1.0.0",
+ "version": "1.1.0",
  "access_right": "open",
  "license": "cc-by-4.0",
  "creators": [
@@ -11,14 +11,14 @@
   }
  ],
  "keywords": [
+  "AI-assisted writing",
   "large language models",
-  "AI disclosure",
+  "AI-use disclosure",
   "scientific writing",
-  "stylometry",
-  "AI-text detection",
-  "difference-in-differences",
+  "word lists",
+  "research indicators",
   "reproducibility"
  ],
- "description": "Replication package for a matched three-wave within-author study of AI-disclosing biomedical authors (2014-2026): all collection and analysis code, the frozen marker lexicon, audited disclosure data, identifiers and SHA-256 hashes for every text, per-text metrics, the pre-collection replication plan and all numerical results. Texts are re-fetched and verified with rehydrate.py.",
+ "description": "Two programs that build and check lists of AI words, 13 tested word lists, and the replication package of a study of 667 pairs of biomedical authors with and without a statement about AI help (2014-2026): all collection and analysis code, the AI statements and the decisions about them, identifiers and SHA-256 hashes for every text, word counts and style measures, the pre-collection replication plan and all numerical results. Texts are downloaded again and verified with rehydrate.py.",
  "notes": "Code: MIT. Data: CC BY 4.0. Quoted disclosure sentences remain under their articles' licences."
 }
